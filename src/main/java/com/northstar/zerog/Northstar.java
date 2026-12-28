@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.northstar.zerog.init.NorthstarBlockEntities;
+import com.northstar.zerog.init.NorthstarBlocks;
+import com.northstar.zerog.init.NorthstarNetworking;
 import com.northstar.zerog.physics.PhysicsStar;
 import com.northstar.zerog.physics.SpherePhysicsObject;
 import dev.ryanhcode.sable.Sable;
@@ -343,6 +346,10 @@ public class Northstar implements ModInitializer {
 
         Identifier priorityPhase = Identifier.of(MOD_ID, "early_use_block");
         UseBlockCallback.EVENT.addPhaseOrdering(priorityPhase, Event.DEFAULT_PHASE);
+
+        NorthstarBlocks.init();
+        NorthstarBlockEntities.init();
+        NorthstarNetworking.init();
 
         UseBlockCallback.EVENT.register(priorityPhase, (player, world, hand, hitResult) -> {
             ItemStack stack = player.getStackInHand(hand);

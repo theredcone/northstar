@@ -1,9 +1,14 @@
 {
-	"required": true,
-	"package": "com.northstar.zerog.client.mixin",
-	"compatibilityLevel": "JAVA_21",
-	"client": [],
-	"injectors": {
-		"defaultRequire": 1
-	}
+  "required": true,
+  "package": "com.northstar.zerog.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "BipedEntityModelMixin",
+    "ClientPlayerEntityMixin",
+    "MinecraftClientMixin",
+    "MouseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

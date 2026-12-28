@@ -23,7 +23,11 @@
 		]
 	},
 	"mixins": [
-		"northstar.mixins.json"
+		"northstar.mixins.json",
+		{
+			"config": "northstar.client.mixins.json",
+			"environment": "client"
+		}
 	],
 	"depends": {
 		"fabricloader": ">=0.19.5",
