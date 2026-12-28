@@ -1,0 +1,35 @@
+{
+	"schemaVersion": 1,
+	"id": "northstar",
+	"version": "${version}",
+	"name": "Northstar",
+	"description": "Physics addon for RFTS",
+	"authors": [
+		"nebula"
+	],
+	"contact": {
+		"homepage": "https://github.com",
+		"sources": "https://github.com"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/northstar/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.northstar.zerog.Northstar"
+		],
+		"client": [
+			"com.northstar.zerog.client.NorthstarClient"
+		]
+	},
+	"mixins": [
+		"northstar.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*",
+		"rfts": "*"
+	}
+}

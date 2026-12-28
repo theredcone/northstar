@@ -1,0 +1,20 @@
+# gradle
+.gradle/
+build/
+
+# minecraft run directory & local jars
+run/
+libs/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# intellij / ide
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# os
+.DS_Store
+Thumbs.db

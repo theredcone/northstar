@@ -1,0 +1,257 @@
+import net.fabricmc.loom.task.launch.auth.MicrosoftAccountStore
+import net.fabricmc.loom.task.launch.auth.MicrosoftAuthService
+import net.fabricmc.loom.task.launch.auth.MicrosoftGameAuthentication
+import net.fabricmc.loom.task.launch.auth.MicrosoftLoginServiceImpl
+import net.fabricmc.loom.task.launch.auth.MinecraftAccessTokenProviderImpl
+import net.fabricmc.loom.util.Constants
+import net.fabricmc.loom.util.nativeplatform.EncryptionKeyStore
+import net.fabricmc.loom.util.nativeplatform.EncryptionKeyStoreFactory
+
+import java.nio.file.Files
+import java.nio.file.Path
+
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'maven-publish'
+}
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Modrinth"
+				url = "https://api." + "modrinth.com" + "/maven"
+			}
+		}
+		filter {
+			includeGroup "maven.modrinth"
+		}
+	}
+}
+
+def rftsJar = file("libs/rfts-1.2.32.jar")
+def rftsRuntimeModsDir = file("$projectDir/.gradle/r")
+def microsoftAccountFile = file("${gradle.gradleUserHomeDir}/caches/fabric-loom/microsoft-auth.json")
+def sableRuntime = configurations.create("sableRuntime")
+
+tasks.register("microsoftLoginSoftware") {
+	group = "fabric"
+	description = "Log in to Minecraft using encrypted Windows software-backed token storage"
+	notCompatibleWithConfigurationCache("Microsoft login performs interactive authentication")
+
+	doLast {
+		Path accountPath = microsoftAccountFile.toPath()
+		def keyStore = EncryptionKeyStoreFactory.create(
+				EncryptionKeyStoreFactory.keyNameFor(accountPath),
+				EncryptionKeyStore.UserInteraction.DISABLED
+		)
+		def accountStore = new MicrosoftAccountStore(accountPath, keyStore)
+		accountStore.prepare()
+
+		def result = new MicrosoftLoginServiceImpl().login(
+				Constants.MICROSOFT_CLIENT_ID,
+				{ MicrosoftAuthService.DeviceCode code ->
+					logger.lifecycle(code.message())
+					logger.lifecycle("Verification URI: {}", code.verificationUri())
+					logger.lifecycle("User code: {}", code.userCode())
+				}
+		)
+		def profile = result.profile()
+		accountStore.write(new MicrosoftAccountStore.Account(
+				Constants.MICROSOFT_CLIENT_ID,
+				result.refreshToken(),
+				profile.id(),
+				profile.name()
+		))
+		logger.lifecycle("Logged in to Minecraft as {} ({}).", profile.name(), profile.id())
+	}
+}
+
+def prepareRftsRuntimeMods = {
+	rftsRuntimeModsDir.mkdirs()
+	def sourceJars = [rftsJar] + sableRuntime.files
+	def marker = new File(rftsRuntimeModsDir, ".prepared")
+	def fingerprint = "7\n" + sourceJars.collect {
+		"${it.canonicalPath}:${it.length()}:${it.lastModified()}"
+	}.join("\n")
+
+	if (marker.isFile() && marker.text == fingerprint && rftsRuntimeModsDir.listFiles()?.any { it.name.endsWith(".jar") }) {
+		return rftsRuntimeModsDir.listFiles().findAll { it.isFile() && it.name.endsWith(".jar") }
+	}
+
+	rftsRuntimeModsDir.listFiles()?.findAll { it.isFile() }?.each { it.delete() }
+
+	def skippedJarNames = [
+			"fabric-loader-",
+			"fabric-api-base-",
+			"fabric-resource-loader-v0-",
+			"imgui-java-natives-linux-",
+			"imgui-java-natives-macos-",
+			"maven-artifact-",
+			"veil-fabric-1.21.1-4.3.2.jar",
+			"veil-fabric-1.21.1-4.5.2.jar"
+	]
+	def storeJar = { byte[] contents ->
+		def digest = java.security.MessageDigest.getInstance("SHA-256").digest(contents)
+		def shortName = digest.encodeHex().toString().substring(0, 16) + ".jar"
+		new File(rftsRuntimeModsDir, shortName).bytes = contents
+	}
+	def extractNestedJars
+	extractNestedJars = { InputStream input ->
+		new java.util.zip.ZipInputStream(input).withCloseable { archive ->
+			java.util.zip.ZipEntry entry
+
+			while ((entry = archive.nextEntry) != null) {
+				boolean isBundledJar =
+						(entry.name.startsWith("META-INF/jars/") && entry.name.endsWith(".jar")) ||
+								entry.name == "META-INF/sdrm-bootstrap.jar"
+
+				if (!entry.directory && isBundledJar) {
+					byte[] contents = archive.readAllBytes()
+					String jarName = new File(entry.name).name
+
+					if (!skippedJarNames.any { jarName.startsWith(it) }) {
+						storeJar(contents)
+					}
+
+					extractNestedJars(new ByteArrayInputStream(contents))
+				}
+			}
+		}
+	}
+
+	sourceJars.each { jarFile ->
+		if (jarFile.canonicalFile != rftsJar.canonicalFile) {
+			storeJar(jarFile.bytes)
+		}
+
+		new FileInputStream(jarFile).withCloseable(extractNestedJars)
+	}
+
+	marker.text = fingerprint
+	return rftsRuntimeModsDir.listFiles().findAll { it.isFile() && it.name.endsWith(".jar") }
+}
+
+def extractRftsRuntimeMods = tasks.register("extractRftsRuntimeMods") {
+	inputs.file(rftsJar)
+	inputs.files(sableRuntime)
+	outputs.dir(rftsRuntimeModsDir)
+
+	doLast {
+		def jars = prepareRftsRuntimeMods()
+		def runMods = file("run/mods")
+		runMods.mkdirs()
+		runMods.listFiles()?.findAll { it.isFile() && it.name.endsWith(".jar") }?.each { it.delete() }
+		jars.each { jar ->
+			new File(runMods, jar.name).bytes = jar.bytes
+		}
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"northstar" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+fabricApi {
+	configureDataGeneration {
+		client = true
+		modId = "northstar"
+	}
+}
+
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings "net.fabricmc:yarn:1.21.1+build.3:v2"
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	modImplementation files(rftsJar)
+	modImplementation "maven.modrinth:3KUWeVhG:IPPpMp5P"
+	add("sableRuntime", "maven.modrinth:T9PomCSv:OLG7vDD6")
+	add("sableRuntime", "maven.modrinth:K01OU20C:nLsCe2VD")
+	add("sableRuntime", "maven.modrinth:Xs0XTOVv:TuyyGndu")
+	add("sableRuntime", "maven.modrinth:9eGKb6K1:IttovdN3")
+
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	// Loom remaps these from Intermediary to Yarn so CustomPayload & ComponentKey work cleanly
+	modCompileOnly fileTree(dir: rftsRuntimeModsDir, include: ['*.jar'])
+
+
+}
+
+tasks.matching { it.name in ["generateRemapClasspath", "runClient", "runDatagen", "runServer", "build"] }.configureEach {
+	dependsOn extractRftsRuntimeMods
+}
+
+["runClient", "runDatagen"].each { taskName ->
+	tasks.named(taskName) {
+		microsoftAuthenticationEnabled = false
+		notCompatibleWithConfigurationCache("Performs authentication")
+
+		doFirst {
+			Path accountPath = microsoftAccountFile.toPath()
+
+			if (!Files.exists(accountPath)) {
+				throw new GradleException("No Minecraft account is configured. Run 'microsoftLoginSoftware' in the Gradle sidebar first.")
+			}
+
+			def keyStore = EncryptionKeyStoreFactory.create(
+					EncryptionKeyStoreFactory.keyNameFor(accountPath),
+					EncryptionKeyStore.UserInteraction.DISABLED
+			)
+			def accountStore = new MicrosoftAccountStore(accountPath, keyStore)
+			def authentication = new MicrosoftGameAuthentication(
+					accountStore,
+					new MinecraftAccessTokenProviderImpl(),
+					logger
+			)
+			args(authentication.launchArguments)
+		}
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 21
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_21
+	targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName"}
+	}
+}
+
+publishing {
+	publications {
+		create("mavenJava", MavenPublication) {
+			from components.java
+		}
+	}
+
+	repositories {
+	}
+}
