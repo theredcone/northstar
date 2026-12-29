@@ -83,6 +83,10 @@ public class HandleBlock extends FacingBlock implements BlockEntityProvider {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(World world, BlockState state, BlockEntityType<T> type) {
         if (world.isClient || type != NorthstarBlockEntities.HANDLE_ENTITY) return null;
 
-        return (world1, pos, blockState, be) -> ((HandleBlockEntity) be).checkPlayers();
+        return (world1, pos, blockState, be) -> {
+            HandleBlockEntity handle = (HandleBlockEntity) be;
+            handle.checkPlayers();
+            handle.trackZeroGPlayers();
+        };
     }
 }

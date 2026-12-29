@@ -14,6 +14,8 @@ import dev.ryanhcode.sable.mixinterface.plot.SubLevelContainerHolder;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
+import doctor4t.rfts.cca.RFTSComponents;
+import doctor4t.rfts.cca.entity.ZeroGPlayerComponent;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -58,6 +60,14 @@ public class HandleBlockEntity extends BlockEntity implements BlockEntitySubLeve
             } else if (!constraint.hasJoint() && MathHelper.approximatelyEquals(-1.0F, constraint.scrollDistance)) {
                 player.onLanding();
             }
+        }
+    }
+
+    public void trackZeroGPlayers() {
+        if (world == null) return;
+
+        for (HandleConstraint constraint : players.values()) {
+            constraint.trackZeroG();
         }
     }
 
@@ -109,13 +119,35 @@ public class HandleBlockEntity extends BlockEntity implements BlockEntitySubLeve
 
         private final UUID playerId;
         private float scrollDistance;
-
+        @Nullable
+        private Vector3d lastPos;
         @Nullable
         private PhysicsConstraintHandle constraintHandle;
 
         private HandleConstraint(UUID playerId, float scrollDistance) {
             this.playerId = playerId;
             this.scrollDistance = scrollDistance;
+        }
+
+        private void trackZeroG() {
+            PlayerEntity player = world.getPlayerByUuid(playerId);
+            if (player == null) return;
+
+            ZeroGPlayerComponent zeroG = RFTSComponents.ZERO_G.getNullable(player);
+
+            if (zeroG == null || !zeroG.isInZeroG()) {
+                lastPos = null;
+                return;
+            }
+
+            Vector3d pos = new Vector3d(player.getX(), player.getY(), player.getZ());
+
+            if (lastPos != null) {
+                zeroG.getVelocity().lerp(pos.sub(lastPos, new Vector3d()), 0.5);
+            }
+
+            lastPos = pos;
+            player.onLanding();
         }
 
         private void physicsTick(ServerSubLevel subLevel) {

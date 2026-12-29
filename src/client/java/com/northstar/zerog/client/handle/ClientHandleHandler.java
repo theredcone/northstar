@@ -6,6 +6,8 @@ import com.northstar.zerog.handle.UpdateHandlePayload;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
+import doctor4t.rfts.cca.RFTSComponents;
+import doctor4t.rfts.cca.entity.ZeroGPlayerComponent;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
@@ -27,6 +29,9 @@ public final class ClientHandleHandler {
     private static float desiredRange = -1;
     private static boolean movingSubLevel;
     private static int usedBlockCountdown;
+    @Nullable
+    private static Vector3d lastTarget;
+    private static final Vector3d lastTargetVelocity = new Vector3d();
 
     public static boolean isActive() {
         return grabbedPos != null;
@@ -51,9 +56,12 @@ public final class ClientHandleHandler {
 
         Vector3d grab = Sable.HELPER.projectOutOfSubLevel(player.getWorld(), handle.getGrabCenter());
         Vec3d eye = player.getEyePos();
+
         desiredRange = (float) Math.min(grab.distance(eye.x, eye.y, eye.z), maxRange(player));
         movingSubLevel = player.isSneaking();
         grabbedPos = pos.toImmutable();
+        lastTarget = null;
+        lastTargetVelocity.zero();
 
         player.swingHand(Hand.MAIN_HAND);
         client.options.attackKey.setPressed(false);
@@ -106,6 +114,18 @@ public final class ClientHandleHandler {
 
         if (player.isFallFlying()) player.stopFallFlying();
 
+        ZeroGPlayerComponent zeroG = RFTSComponents.ZERO_G.getNullable(player);
+
+        if (zeroG != null && zeroG.isInZeroG()) {
+            if (player.input.pressingForward) deltaRange(player, -0.5F);
+            if (player.input.pressingBack) deltaRange(player, 0.5F);
+
+            send(desiredRange, false);
+            pullZeroG(player, zeroG, target);
+
+            return false;
+        }
+
         if (movingSubLevel || player.getAbilities().flying) {
             send(desiredRange, false);
             return false;
@@ -150,6 +170,35 @@ public final class ClientHandleHandler {
                 return;
             }
         }
+    }
+
+    private static void pullZeroG(ClientPlayerEntity player, ZeroGPlayerComponent zeroG, Vector3d target) {
+        Vector3d targetVelocity = lastTarget == null ? new Vector3d() : target.sub(lastTarget, new Vector3d());
+
+        if (targetVelocity.lengthSquared() > 16.0) targetVelocity.zero();
+
+        Vector3d look = zeroG.getOrientation().transform(new Vector3d(0, 0, -1));
+        Vector3d difference = look.mul(-desiredRange * 0.4)
+                .add(target)
+                .sub(player.getX(), player.getEyeY(), player.getZ());
+
+        if (difference.length() > 2.0) difference.normalize(2.0);
+        if (difference.length() > 2.0) difference.normalize(2.0);
+
+        Vec3d current = player.getVelocity();
+
+        Vector3d velocity = new Vector3d(current.x, current.y, current.z)
+                .sub(lastTargetVelocity)
+                .mul(0.25)
+                .add(difference.mul(0.3))
+                .add(targetVelocity);
+
+        player.setVelocity(velocity.x, velocity.y, velocity.z);
+        zeroG.getVelocity().set(velocity);
+        player.onLanding();
+
+        lastTarget = new Vector3d(target);
+        lastTargetVelocity.set(targetVelocity);
     }
 
     public static void onScroll(double delta) {

@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.northstar.zerog.handle.ServerHandleHoldingHandler;
 import com.northstar.zerog.init.NorthstarBlockEntities;
 import com.northstar.zerog.init.NorthstarBlocks;
 import com.northstar.zerog.init.NorthstarNetworking;
@@ -292,8 +293,11 @@ public class Northstar implements ModInitializer {
             }
         }
 // push player with thruster vel
-        player.setVelocity(vel.x, vel.y, vel.z);
-        player.velocityModified = true;
+        if (!ServerHandleHoldingHandler.isHolding(player)) {
+            player.setVelocity(vel.x, vel.y, vel.z);
+            player.velocityModified = true;
+        }
+
         player.fallDistance = 0.0F;
 // sync pose back to client and nearby players
         ZeroGPoseS2CPayload payload = new ZeroGPoseS2CPayload(

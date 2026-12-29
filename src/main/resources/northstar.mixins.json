@@ -1,11 +1,13 @@
 {
-	"required": true,
-	"package": "com.northstar.zerog.mixin",
-	"compatibilityLevel": "JAVA_21",
-	"mixins": [
-		"PocketStarEntityMixin"
-	],
-	"injectors": {
-		"defaultRequire": 1
+  "required": true,
+  "package": "com.northstar.zerog.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PocketStarEntityMixin",
+    "TetherEntityMixin",
+    "TetherItemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
 	}
 }

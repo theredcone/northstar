@@ -22,6 +22,10 @@ public final class ServerHandleHoldingHandler {
         if (HOLDING.remove(player.getUuid()) != null) sync(player.server);
     }
 
+    public static boolean isHolding(ServerPlayerEntity player) {
+        return HOLDING.containsKey(player.getUuid());
+    }
+
     public static void tick(MinecraftServer server) {
         ticks++;
 
